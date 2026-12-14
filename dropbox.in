@@ -23,10 +23,12 @@ from __future__ import with_statement
 
 import _thread
 import errno
+import json
 import locale
 import optparse
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -734,9 +736,10 @@ class DropboxCommand(object):
         self.s.settimeout(timeout)
         try:
             self.s.connect(os.path.expanduser("~/.dropbox/command_socket"))
-        except socket.error:
+        except OSError:
+            self.s.close()
             raise DropboxCommand.CouldntConnectError()
-        self.f = self.s.makefile("rw", 4096)
+        self.f = self.s.makefile("rw", buffering=4096, encoding="utf-8")
 
     def close(self):
         self.f.close()
@@ -822,6 +825,35 @@ class DropboxCommand(object):
 
             self.__setattr__(name, __spec_command)
             return __spec_command
+
+
+def parse_json_response(response, key, *, expected_version):
+    values = response.get(key, [])
+    if len(values) != 1:
+        raise DropboxCommand.CommandError(
+            "Expected one JSON document in {}.".format(key)
+        )
+
+    # Undo command socket escaping before interpreting JSON escapes.
+    escapes = {"\\": "\\", "n": "\n", "t": "\t"}
+    payload = re.sub(
+        r"\\([\\nt])", lambda match: escapes[match.group(1)], values[0]
+    )
+    try:
+        document = json.loads(payload)
+    except ValueError as error:
+        raise DropboxCommand.CommandError(
+            "Invalid JSON in {}.".format(key)
+        ) from error
+
+    if not isinstance(document, dict) or "version" not in document:
+        raise DropboxCommand.CommandError("Expected a versioned JSON object.")
+    version = document["version"]
+    if type(version) is not int or version != expected_version:
+        raise DropboxCommand.CommandError(
+            "Unsupported JSON response version {!r}.".format(version)
+        )
+    return document
 
 
 commands = {}
@@ -1379,6 +1411,120 @@ def status(args):
                 console_print("Dropbox daemon stopped.")
     except DropboxCommand.CouldntConnectError:
         console_print("Dropbox isn't running!")
+
+
+@command
+def quota(args):
+    """get the primary account's storage quota
+    dropbox quota [--json]
+
+    Displays storage used and the storage limit in bytes.
+
+    --json prints a versioned JSON object with used_bytes and limit_bytes.
+    Both byte counts are null when quota information is unavailable.
+    """
+    parser = optparse.OptionParser(usage="%prog quota [--json]")
+    parser.add_option(
+        "--json", action="store_true", help="Print the versioned JSON response."
+    )
+    options, positional = parser.parse_args(args)
+    if positional:
+        parser.error("This command takes no arguments.")
+
+    try:
+        with closing(DropboxCommand()) as dc:
+            document = parse_json_response(
+                dc.get_quota(), "quota_json", expected_version=1
+            )
+    except DropboxCommand.CouldntConnectError:
+        message = "Dropbox isn't running!"
+    except (DropboxCommand.BadConnectionError, OSError):
+        message = "Dropbox isn't responding!"
+    except DropboxCommand.EOFError:
+        message = "Dropbox daemon stopped."
+    except DropboxCommand.CommandError as error:
+        message = str(error)
+    else:
+        if options.json:
+            console_print(json.dumps(document))
+        else:
+            used = document["used_bytes"]
+            limit = document["limit_bytes"]
+            if used is None or limit is None:
+                console_print("Storage quota is unavailable.")
+            else:
+                console_print("{:,} of {:,} bytes used.".format(used, limit))
+        return 0
+
+    console_print(message, f=sys.stderr)
+    return 1
+
+
+def format_recent_time(timestamp, now):
+    seconds = int(now - timestamp)
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return "{}m ago".format(seconds // 60)
+    if seconds < 86400:
+        return "{}h ago".format(seconds // 3600)
+    if seconds < 7 * 86400:
+        return "{}d ago".format(seconds // 86400)
+    return time.strftime("%Y-%m-%d %H:%M:%S %Z", time.localtime(timestamp))
+
+
+@command
+def recentlychanged(args):
+    """list the primary account's recently changed files
+    dropbox recentlychanged [--json]
+
+    Displays each changed file with its action and how long ago it changed.
+    For changes at least 7 days old, displays the local date and time.
+
+    --json prints a versioned JSON object with an items list. Each item
+    includes a path, a lowercase action, and a timestamp in Unix seconds.
+    """
+    parser = optparse.OptionParser(usage="%prog recentlychanged [--json]")
+    parser.add_option(
+        "--json", action="store_true", help="Print the versioned JSON response."
+    )
+    options, positional = parser.parse_args(args)
+    if positional:
+        parser.error("This command takes no arguments.")
+
+    try:
+        with closing(DropboxCommand()) as dc:
+            document = parse_json_response(
+                dc.get_recently_changed(), "recents_json", expected_version=1
+            )
+    except DropboxCommand.CouldntConnectError:
+        message = "Dropbox isn't running!"
+    except (DropboxCommand.BadConnectionError, OSError):
+        message = "Dropbox isn't responding!"
+    except DropboxCommand.EOFError:
+        message = "Dropbox daemon stopped."
+    except DropboxCommand.CommandError as error:
+        message = str(error)
+    else:
+        if options.json:
+            console_print(json.dumps(document))
+            return 0
+
+        items = document["items"]
+        if not items:
+            console_print("No recently changed files.")
+            return 0
+
+        now = time.time()
+        for item in items:
+            when = format_recent_time(item["timestamp"], now)
+            console_print(
+                "{}  {:<6}  {}".format(when, item["action"], item["path"])
+            )
+        return 0
+
+    console_print(message, f=sys.stderr)
+    return 1
 
 
 @command
