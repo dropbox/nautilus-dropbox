@@ -827,17 +827,17 @@ class DropboxCommand(object):
             return __spec_command
 
 
-def desanitize(value):
-    """Undo one layer of command socket escaping."""
+def unescape(value):
+    """Decode an escaped command socket field."""
     escapes = {"\\": "\\", "n": "\n", "t": "\t"}
 
-    def unescape(match):
+    def replace_escape(match):
         return escapes.get(match.group(1), match.group(0))
 
-    return re.sub(r"\\(.)", unescape, value)
+    return re.sub(r"\\(.)", replace_escape, value)
 
 
-def parse_json_response(response, key, *, expected_version):
+def parse_json_value(response, key, *, expected_version):
     values = response.get(key, [])
     if len(values) != 1:
         raise DropboxCommand.CommandError(
@@ -845,7 +845,7 @@ def parse_json_response(response, key, *, expected_version):
         )
 
     try:
-        document = json.loads(desanitize(values[0]))
+        document = json.loads(unescape(values[0]))
     except ValueError as error:
         raise DropboxCommand.CommandError(
             "Invalid JSON in {}.".format(key)
@@ -1438,7 +1438,7 @@ def quota(args):
 
     try:
         with closing(DropboxCommand()) as dc:
-            document = parse_json_response(
+            document = parse_json_value(
                 dc.get_quota(), "quota_json", expected_version=1
             )
     except DropboxCommand.CouldntConnectError:
@@ -1499,7 +1499,7 @@ def recentlychanged(args):
 
     try:
         with closing(DropboxCommand()) as dc:
-            document = parse_json_response(
+            document = parse_json_value(
                 dc.get_recently_changed(), "recents_json", expected_version=1
             )
     except DropboxCommand.CouldntConnectError:

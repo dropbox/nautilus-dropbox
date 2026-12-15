@@ -156,7 +156,7 @@ class TestDropboxCommand(unittest.TestCase):
         with self.assertRaises(dropbox.DropboxCommand.CommandError):
             self.cmd.get_dropbox_status()
 
-    def test_parse_json_response_decodes_socket_and_json_escapes(self):
+    def test_parse_json_value_decodes_socket_and_json_escapes(self):
         document = {
             "version": 1,
             "items": [
@@ -177,7 +177,7 @@ class TestDropboxCommand(unittest.TestCase):
 
         response = self.cmd.get_recently_changed()
         self.assertEqual(
-            dropbox.parse_json_response(
+            dropbox.parse_json_value(
                 response, "recents_json", expected_version=1
             ),
             document,
