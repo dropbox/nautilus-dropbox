@@ -827,6 +827,16 @@ class DropboxCommand(object):
             return __spec_command
 
 
+def desanitize(value):
+    """Undo one layer of command socket escaping."""
+    escapes = {"\\": "\\", "n": "\n", "t": "\t"}
+
+    def unescape(match):
+        return escapes.get(match.group(1), match.group(0))
+
+    return re.sub(r"\\(.)", unescape, value)
+
+
 def parse_json_response(response, key, *, expected_version):
     values = response.get(key, [])
     if len(values) != 1:
@@ -834,13 +844,8 @@ def parse_json_response(response, key, *, expected_version):
             "Expected one JSON document in {}.".format(key)
         )
 
-    # Undo command socket escaping before interpreting JSON escapes.
-    escapes = {"\\": "\\", "n": "\n", "t": "\t"}
-    payload = re.sub(
-        r"\\([\\nt])", lambda match: escapes[match.group(1)], values[0]
-    )
     try:
-        document = json.loads(payload)
+        document = json.loads(desanitize(values[0]))
     except ValueError as error:
         raise DropboxCommand.CommandError(
             "Invalid JSON in {}.".format(key)
@@ -1415,7 +1420,7 @@ def status(args):
 
 @command
 def quota(args):
-    """get the primary account's storage quota
+    """get storage quota
     dropbox quota [--json]
 
     Displays storage used and the storage limit in bytes.
@@ -1475,7 +1480,7 @@ def format_recent_time(timestamp, now):
 
 @command
 def recentlychanged(args):
-    """list the primary account's recently changed files
+    """list recently changed files
     dropbox recentlychanged [--json]
 
     Displays each changed file with its action and how long ago it changed.
