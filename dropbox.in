@@ -796,7 +796,7 @@ class DropboxCommand(object):
                 if line == "done":
                     break
 
-                argval = line.split("\t")
+                argval = [unescape(field) for field in line.split("\t")]
                 toret[argval[0]] = argval[1:]
 
             return toret
@@ -810,7 +810,7 @@ class DropboxCommand(object):
                 if line == "done":
                     break
 
-                problems.append(line)
+                problems.append(unescape(line))
 
             raise DropboxCommand.CommandError("\n".join(problems))
 
@@ -854,7 +854,7 @@ def parse_json_value(response, key, *, expected_version):
         )
 
     try:
-        document = json.loads(unescape(values[0]))
+        document = json.loads(values[0])
     except ValueError as error:
         raise DropboxCommand.CommandError(
             "Invalid JSON in {}.".format(key)

@@ -180,12 +180,64 @@ class TestDropboxCommand(unittest.TestCase):
             "done\n",
         )
 
+    def test_command_unescapes_response_keys_and_values(self):
+        self.mock_file.readline = MagicMock(
+            side_effect=[
+                "ok\n",
+                "key\\tline\\n\\\\\tvalue\\tline\\n\\\\\\\\\n",
+                "done\n",
+            ]
+        )
+
+        self.assertEqual(
+            self.cmd.get_dropbox_status(),
+            {"key\tline\n\\": ["value\tline\n\\\\"]},
+        )
+
+    def test_get_ignore_set_unescapes_multiple_paths(self):
+        self.mock_file.readline = MagicMock(
+            side_effect=[
+                "ok\n",
+                "ignore_set\t/tmp/plain\t/tmp/literal\\\\n\t/tmp/part\\tline\\nname\n",
+                "done\n",
+            ]
+        )
+
+        self.assertEqual(
+            self.cmd.get_ignore_set(),
+            {
+                "ignore_set": [
+                    "/tmp/plain",
+                    r"/tmp/literal\n",
+                    "/tmp/part\tline\nname",
+                ]
+            },
+        )
+
     def test_command_error(self):
         self.mock_file.readline = MagicMock(
             side_effect=["error", "command not available", "done"]
         )
         with self.assertRaises(dropbox.DropboxCommand.CommandError):
             self.cmd.get_dropbox_status()
+
+    def test_command_unescapes_error_messages(self):
+        self.mock_file.readline = MagicMock(
+            side_effect=[
+                "notok\n",
+                "First\\tline\\nnext\n",
+                "Bad path /tmp/literal\\\\t\\\\\\\\name\n",
+                "done\n",
+            ]
+        )
+
+        with self.assertRaises(dropbox.DropboxCommand.CommandError) as error:
+            self.cmd.get_dropbox_status()
+
+        self.assertEqual(
+            str(error.exception),
+            "First\tline\nnext\nBad path /tmp/literal\\t\\\\name",
+        )
 
     def test_parse_json_value_decodes_socket_and_json_escapes(self):
         document = {
@@ -207,6 +259,7 @@ class TestDropboxCommand(unittest.TestCase):
         )
 
         response = self.cmd.get_recently_changed()
+        self.assertEqual(response, {"recents_json": [payload]})
         self.assertEqual(
             dropbox.parse_json_value(
                 response, "recents_json", expected_version=1
