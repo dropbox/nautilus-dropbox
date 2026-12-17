@@ -149,6 +149,37 @@ class TestDropboxCommand(unittest.TestCase):
             + "done\n"
         )
 
+    def test_command_escapes_literal_backslashes(self):
+        self.cmd.icon_overlay_file_status(path=r"/tmp/literal\n\t\\path")
+        self.assertEqual(
+            self.mock_file.buf,
+            "icon_overlay_file_status\n"
+            "path\t/tmp/literal\\\\n\\\\t\\\\\\\\path\n"
+            "done\n",
+        )
+
+    def test_command_escapes_tabs_and_newlines(self):
+        self.cmd.send_command(
+            "command\tname\n", {"argument\tname\n": "value\twith\nbreaks"}
+        )
+        self.assertEqual(
+            self.mock_file.buf,
+            "command\\tname\\n\n"
+            "argument\\tname\\n\tvalue\\twith\\nbreaks\n"
+            "done\n",
+        )
+
+    def test_ignore_set_add_escapes_multiple_paths(self):
+        self.cmd.ignore_set_add(
+            paths=["/tmp/plain", r"/tmp/literal\n", "/tmp/tab\t"]
+        )
+        self.assertEqual(
+            self.mock_file.buf,
+            "ignore_set_add\n"
+            "paths\t/tmp/plain\t/tmp/literal\\\\n\t/tmp/tab\\t\n"
+            "done\n",
+        )
+
     def test_command_error(self):
         self.mock_file.readline = MagicMock(
             side_effect=["error", "command not available", "done"]

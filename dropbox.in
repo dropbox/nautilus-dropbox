@@ -757,12 +757,12 @@ class DropboxCommand(object):
 
     # atttribute doesn't exist, i know what you want
     def send_command(self, name, args):
-        self.f.write(name)
-        self.f.write("\n")
-        self.f.writelines(
-            ("\t".join([k] + ([v] if isinstance(v, str) else list(v))) + "\n")
-            for k, v in args.items()
-        )
+        self.f.write(escape(name) + "\n")
+        for key, values in args.items():
+            if isinstance(values, str):
+                values = [values]
+            fields = [escape(key)] + [escape(value) for value in values]
+            self.f.write("\t".join(fields) + "\n")
         self.f.write("done\n")
 
         self.f.flush()
@@ -825,6 +825,15 @@ class DropboxCommand(object):
 
             self.__setattr__(name, __spec_command)
             return __spec_command
+
+
+def escape(value):
+    """Encode a command socket field."""
+    value = value.replace("\\", "\\\\")
+    escape_map = {"\t": "t", "\n": "n"}
+    for character, replacement in escape_map.items():
+        value = value.replace(character, "\\" + replacement)
+    return value
 
 
 def unescape(value):
