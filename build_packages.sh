@@ -2,6 +2,8 @@
 
 set -euxo pipefail
 
+nslookup deb.debian.org
+
 rm -rf build
 
 # Build deb packages.
