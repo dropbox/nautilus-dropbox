@@ -4,6 +4,8 @@ set -euxo pipefail
 
 nslookup deb.debian.org
 
+cat /etc/resolv.conf
+
 rm -rf build
 
 # Build deb packages.
