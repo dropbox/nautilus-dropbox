@@ -6,6 +6,8 @@ nslookup deb.debian.org
 
 cat /etc/resolv.conf
 
+cat /etc/docker/daemon.json
+
 rm -rf build
 
 # Build deb packages.
