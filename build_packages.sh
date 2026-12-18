@@ -5,6 +5,8 @@ set -euxo pipefail
 rm -rf build
 
 # Build deb packages.
+DEB_DEBIAN_ORG_IP_ADDRESS="$(dig +short -4 deb.debian.org | grep -E '[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+')"
+DEBIAN_ORG_IP_ADDRESS="$(dig +short -4 debian.org | grep -E '[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+')"
 for DISTRO in debian_i386 debian ubuntu; do
     if [[ "$DISTRO" =~ "i386" ]]
     then
@@ -13,8 +15,20 @@ for DISTRO in debian_i386 debian ubuntu; do
         PLATFORM="linux/amd64"
     fi
 
-    docker build --platform "$PLATFORM" --pull -t nautilus-dropbox/$DISTRO -f Dockerfile.$DISTRO .
-    docker run --platform "$PLATFORM" -u "$(id -u):$(id -g)" -v `pwd`:/src nautilus-dropbox/$DISTRO ./generate-deb.sh
+    docker build \
+        --platform "$PLATFORM" \
+        --add-host deb.debian.org:"$DEB_DEBIAN_ORG_IP_ADDRESS" \
+        --add-host debian.org:"$DEBIAN_ORG_IP_ADDRESS" \
+        --pull \
+        -t nautilus-dropbox/$DISTRO \
+        -f Dockerfile.$DISTRO \
+        .
+    docker run \
+        --platform "$PLATFORM" \
+        -u "$(id -u):$(id -g)" \
+        -v `pwd`:/src \
+        nautilus-dropbox/$DISTRO \
+        ./generate-deb.sh
 done
 
 # Build fedora rpm.
