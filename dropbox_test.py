@@ -21,6 +21,7 @@
 # along with nautilus-dropbox.  If not, see <http://www.gnu.org/licenses/>.
 #
 
+import json
 import os
 import shutil
 import socket
@@ -57,22 +58,22 @@ class TestDropbox(unittest.TestCase):
         os.makedirs.assert_not_called()
         os.remove.assert_not_called()
 
-    def test_reroll_autostart_false(self):
+    @patch.object(os.path, "exists", return_value=False)
+    def test_reroll_autostart_false(self, exists):
         os.listdir = MagicMock(return_value=[".config"])
-        os.path.exists = MagicMock(return_value=False)
         os.makedirs = MagicMock()
         os.remove = MagicMock()
         dropbox.reroll_autostart(False)
         os.makedirs.assert_not_called()
         os.remove.assert_not_called()
-        os.path.exists.return_value = True
+        exists.return_value = True
         dropbox.reroll_autostart(False)
         os.makedirs.assert_not_called()
         os.remove.assert_called_once()
 
-    def test_reroll_autostart_true(self):
+    @patch.object(os.path, "exists", side_effect=[True, False])
+    def test_reroll_autostart_true(self, _exists):
         os.listdir = MagicMock(return_value=[".config"])
-        os.path.exists = MagicMock(side_effect=[True, False])
         shutil.copyfile = MagicMock()
         os.makedirs = MagicMock()
         os.remove = MagicMock()
@@ -80,7 +81,6 @@ class TestDropbox(unittest.TestCase):
         os.makedirs.assert_called_once()
         shutil.copyfile.assert_called_once()
         os.remove.assert_not_called()
-        os.path.exists.return_value = True
 
 
 class TestDropboxCommand(unittest.TestCase):
@@ -155,6 +155,111 @@ class TestDropboxCommand(unittest.TestCase):
         )
         with self.assertRaises(dropbox.DropboxCommand.CommandError):
             self.cmd.get_dropbox_status()
+
+    def test_parse_json_value_decodes_socket_and_json_escapes(self):
+        document = {
+            "version": 1,
+            "items": [
+                {
+                    "path": '/home/test/Dropbox/café\\t\tline\n"quote".txt',
+                    "action": "edit",
+                    "timestamp": 60,
+                }
+            ],
+        }
+        payload = json.dumps(
+            document, ensure_ascii=False, separators=(",\t", ": ")
+        )
+        escaped_payload = payload.replace("\\", "\\\\").replace("\t", "\\t")
+        self.mock_file.readline = MagicMock(
+            side_effect=["ok\n", f"recents_json\t{escaped_payload}\n", "done\n"]
+        )
+
+        response = self.cmd.get_recently_changed()
+        self.assertEqual(
+            dropbox.parse_json_value(
+                response, "recents_json", expected_version=1
+            ),
+            document,
+        )
+        self.assertEqual(self.mock_file.buf, "get_recently_changed\ndone\n")
+
+
+class TestQuotaCommand(unittest.TestCase):
+    @patch.object(dropbox, "console_print")
+    @patch.object(dropbox, "DropboxCommand")
+    def test_quota_json_option(self, command_socket, output):
+        document = {"version": 1, "used_bytes": 1024, "limit_bytes": 2048}
+        daemon = command_socket.return_value
+        daemon.get_quota.return_value = {"quota_json": [json.dumps(document)]}
+
+        self.assertEqual(dropbox.main(["quota", "--json"]), 0)
+
+        daemon.get_quota.assert_called_once_with()
+        output.assert_called_once()
+        (payload,), kwargs = output.call_args
+        self.assertEqual(kwargs, {})
+        self.assertEqual(json.loads(payload), document)
+
+    @patch.object(dropbox, "console_print")
+    @patch.object(socket, "socket")
+    def test_rejects_unsupported_json_version(self, command_socket, output):
+        stream = command_socket.return_value.makefile.return_value
+        stream.readline.side_effect = [
+            "ok\n",
+            'quota_json\t{"version":2,"used_bytes":1024,"limit_bytes":2048}\n',
+            "done\n",
+        ]
+
+        self.assertEqual(dropbox.main(["quota", "--json"]), 1)
+
+        output.assert_called_once_with(
+            "Unsupported JSON response version 2.", f=sys.stderr
+        )
+
+
+class TestRecentlyChangedCommand(unittest.TestCase):
+    @patch.object(dropbox, "console_print")
+    @patch.object(dropbox, "DropboxCommand")
+    def test_recentlychanged_json_option(self, command_socket, output):
+        document = {
+            "version": 1,
+            "items": [
+                {
+                    "path": "/tmp/file.txt",
+                    "action": "edit",
+                    "timestamp": 60,
+                }
+            ],
+        }
+        daemon = command_socket.return_value
+        daemon.get_recently_changed.return_value = {
+            "recents_json": [json.dumps(document)]
+        }
+
+        self.assertEqual(dropbox.main(["recentlychanged", "--json"]), 0)
+
+        daemon.get_recently_changed.assert_called_once_with()
+        output.assert_called_once()
+        (payload,), kwargs = output.call_args
+        self.assertEqual(kwargs, {})
+        self.assertEqual(json.loads(payload), document)
+
+    @patch.object(dropbox, "console_print")
+    @patch.object(socket, "socket")
+    def test_rejects_unsupported_json_version(self, command_socket, output):
+        stream = command_socket.return_value.makefile.return_value
+        stream.readline.side_effect = [
+            "ok\n",
+            'recents_json\t{"version":2,"items":[]}\n',
+            "done\n",
+        ]
+
+        self.assertEqual(dropbox.main(["recentlychanged", "--json"]), 1)
+
+        output.assert_called_once_with(
+            "Unsupported JSON response version 2.", f=sys.stderr
+        )
 
 
 if __name__ == "__main__":
