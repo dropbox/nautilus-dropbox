@@ -7,8 +7,8 @@ rm -rf build
 # Build deb packages.
 for DISTRO_ARCH in ubuntu_amd64 debian_amd64 debian_386; do
     IFS="_" read -ra DISTRO_INFO <<< "$DISTRO_ARCH"
-    docker build --network host --pull -t nautilus-dropbox/$DISTRO_ARCH -f Dockerfile."${DISTRO_INFO[0]}" --platform "${DISTRO_INFO[1]}" .
-    docker run  --network host -u "$(id -u):$(id -g)" -v `pwd`:/src nautilus-dropbox/$DISTRO_ARCH ./generate-deb.sh
+    docker build --network host --platform "linux/${DISTRO_INFO[1]}" --pull -t nautilus-dropbox/$DISTRO_ARCH -f Dockerfile."${DISTRO_INFO[0]}" .
+    docker run  --network host --platform "linux/${DISTRO_INFO[1]}" -u "$(id -u):$(id -g)" -v `pwd`:/src nautilus-dropbox/$DISTRO_ARCH ./generate-deb.sh
 done
 
 # Build fedora rpm.
