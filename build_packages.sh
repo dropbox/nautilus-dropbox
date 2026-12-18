@@ -4,8 +4,9 @@ set -euxo pipefail
 
 rm -rf build
 
+docker system prune
+
 # Build deb packages.
-DEB_DEBIAN_ORG_IP_ADDRESS="$(dig +short -4 deb.debian.org | grep -E '[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+')"
 for DISTRO in debian_i386 debian ubuntu; do
     if [[ "$DISTRO" =~ "i386" ]]
     then
@@ -16,7 +17,6 @@ for DISTRO in debian_i386 debian ubuntu; do
 
     docker build \
         --platform "$PLATFORM" \
-        --add-host deb.debian.org:"$DEB_DEBIAN_ORG_IP_ADDRESS" \
         --network host \
         --pull \
         -t nautilus-dropbox/$DISTRO \
