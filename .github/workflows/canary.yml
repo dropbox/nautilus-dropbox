@@ -62,7 +62,11 @@ jobs:
         uses: actions/checkout@v4
       - name: Fix DNS
         run: |
-          sudo echo '{"dns": ["8.8.8.8", "1.1.1.1"]}' > /etc/docker/daemon.json
+          sudo cat <<EOF > /etc/docker/daemon.json
+          {
+              "dns": ["8.8.8.8"]
+          }
+          EOF
           service docker restart
       - name: Build packages
         run: ./build_packages.sh
