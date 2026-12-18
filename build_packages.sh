@@ -15,7 +15,7 @@ for DISTRO in debian_i386 debian ubuntu; do
 
     docker build \
         --platform "$PLATFORM" \
-        --network host \
+        --network=host \
         --pull \
         -t nautilus-dropbox/$DISTRO \
         -f Dockerfile.$DISTRO \
