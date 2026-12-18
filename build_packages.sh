@@ -5,9 +5,10 @@ set -euxo pipefail
 rm -rf build
 
 # Build deb packages.
-for DISTRO in ubuntu debian debian_i386; do
-    docker build --pull -t nautilus-dropbox/$DISTRO -f Dockerfile.$DISTRO .
-    docker run -u "$(id -u):$(id -g)" -v `pwd`:/src nautilus-dropbox/$DISTRO ./generate-deb.sh
+for DISTRO_ARCH in ubuntu_amd64 debian_amd64 debian_386; do
+    IFS="_" read -ra DISTRO_INFO <<< "$DISTRO_ARCH"
+    docker build --pull -t nautilus-dropbox/$DISTRO_ARCH -f Dockerfile."${DISTRO_INFO[0]}" --platform "${DISTRO_INFO[1]}" .
+    docker run -u "$(id -u):$(id -g)" -v `pwd`:/src nautilus-dropbox/$DISTRO_ARCH ./generate-deb.sh
 done
 
 # Build fedora rpm.
