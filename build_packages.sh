@@ -4,8 +4,6 @@ set -euxo pipefail
 
 rm -rf build
 
-docker system prune
-
 # Build deb packages.
 for DISTRO in debian_i386 debian ubuntu; do
     if [[ "$DISTRO" =~ "i386" ]]
