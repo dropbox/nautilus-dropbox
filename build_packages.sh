@@ -2,6 +2,8 @@
 
 set -euxo pipefail
 
+ls -al
+
 rm -rf build
 
 # Build deb packages.
