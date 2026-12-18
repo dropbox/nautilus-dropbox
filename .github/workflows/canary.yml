@@ -63,12 +63,8 @@ jobs:
       - name: Fix DNS
         run: |
           sudo mkdir -p /etc/docker
-          sudo cat <<EOF > /etc/docker/daemon.json
-          {
-              "dns": ["8.8.8.8"]
-          }
-          EOF
-          service docker restart
+          sudo cat '{"dns": ["8.8.8.8"]}' > /etc/docker/daemon.json
+          sudo service docker restart
       - name: Build packages
         run: ./build_packages.sh
       - name: Upload Ubuntu packages
