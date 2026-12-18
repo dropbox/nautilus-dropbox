@@ -1,4 +1,4 @@
-FROM i386/debian:bookworm
+FROM --platform=linux/386 debian:bookworm
 
 COPY install-apt-deps.sh .
 RUN DBX_BUILD_ENV=packaging ./install-apt-deps.sh
