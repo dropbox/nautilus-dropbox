@@ -5,13 +5,20 @@ set -euxo pipefail
 rm -rf build
 
 # Build deb packages.
-for DISTRO in debian ubuntu_amd64; do
-    docker build --pull -t nautilus-dropbox/$DISTRO -f Dockerfile."$DISTRO" .
-    docker run -u "$(id -u):$(id -g)" -v `pwd`:/src nautilus-dropbox/$DISTRO ./generate-deb.sh
+for DISTRO in debian_i386 debian ubuntu; do
+    if [[ "$DISTRO" =~ "i386" ]]
+    then
+        PLATFORM="linux/386"
+    else
+        PLATFORM="linux/amd64"
+    fi
+
+    docker build --platform "$PLATFORM" --pull -t nautilus-dropbox/$DISTRO -f Dockerfile.$DISTRO .
+    docker run --platform "$PLATFORM" -u "$(id -u):$(id -g)" -v `pwd`:/src nautilus-dropbox/$DISTRO ./generate-deb.sh
 done
 
 # Build fedora rpm.
-docker build --pull -t nautilus-dropbox/fedora -f Dockerfile.fedora .
+docker build -t nautilus-dropbox/fedora -f Dockerfile.fedora .
 docker run -u "$(id -u):$(id -g)" -v `pwd`:/src nautilus-dropbox/fedora ./generate-rpm.sh
 
 # Build the source tgz.

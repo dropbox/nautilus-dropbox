@@ -1,0 +1,6 @@
+FROM i386/debian:bookworm
+
+RUN sed -i s/deb.debian.org/cdn-fastly.deb.debian.org/g /etc/apt/sources.list.d/*
+COPY install-apt-deps.sh .
+RUN DBX_BUILD_ENV=packaging ./install-apt-deps.sh
+WORKDIR /src
