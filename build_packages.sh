@@ -2,32 +2,12 @@
 
 set -euxo pipefail
 
-ls -al
-
 rm -rf build
 
 # Build deb packages.
-for DISTRO in debian_i386 debian ubuntu; do
-    if [[ "$DISTRO" =~ "i386" ]]
-    then
-        PLATFORM="linux/386"
-    else
-        PLATFORM="linux/amd64"
-    fi
-
-    docker build \
-        --platform "$PLATFORM" \
-        --network=host \
-        --pull \
-        -t nautilus-dropbox/$DISTRO \
-        -f Dockerfile.$DISTRO \
-        .
-    docker run \
-        --platform "$PLATFORM" \
-        -u "$(id -u):$(id -g)" \
-        -v `pwd`:/src \
-        nautilus-dropbox/$DISTRO \
-        ./generate-deb.sh
+for DISTRO in ubuntu debian debian_i386; do
+    docker build --pull -t nautilus-dropbox/$DISTRO -f Dockerfile.$DISTRO .
+    docker run -u "$(id -u):$(id -g)" -v `pwd`:/src nautilus-dropbox/$DISTRO ./generate-deb.sh
 done
 
 # Build fedora rpm.
