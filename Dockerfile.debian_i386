@@ -2,6 +2,7 @@ FROM i386/debian:bookworm
 
 COPY install-apt-deps.sh .
 RUN ls /etc
+RUN cat /etc/hosts /etc/resolv.conf
 RUN apt update && apt upgrade -y
 RUN DBX_BUILD_ENV=packaging ./install-apt-deps.sh
 WORKDIR /src
